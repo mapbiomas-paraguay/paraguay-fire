@@ -1,0 +1,290 @@
+/*******************************************************************************
+MAPBIOMAS FUEGO - SELECCIÓN Y EXPORTACIÓN DE COLECCIÓN FINAL
+📅 FECHA: agosto 2026 | 🏷️ VERSIÓN: 3.7 (Bugfix ui.Panel Style)
+*******************************************************************************/
+var LANDSAT_MOSAICS_ROOT = 'projects/mapbiomas-mosaics/assets/LANDSAT/FIRE/mosaics-countries';
+
+var SECTION_STYLE = {
+  config:  { margin:'4px', padding:'8px', backgroundColor:'#f8f9fa', border:'1px solid #e0e0e0', borderRadius:'6px' },
+  period:  { margin:'4px', padding:'8px', backgroundColor:'#f0f4ff', border:'1px solid #c8d6f0', borderRadius:'6px' },
+  regions: { margin:'4px', padding:'8px', backgroundColor:'#f8f9fa', border:'1px solid #e0e0e0', borderRadius:'6px' },
+  confirm: { margin:'4px', padding:'8px', backgroundColor:'#e8f5e9', border:'1px solid #b8d8ba', borderRadius:'6px' },
+  sub:     { margin:'2px 0', padding:'6px', backgroundColor:'#fff', border:'1px solid #e0e0e0', borderRadius:'4px', stretch:'horizontal' }
+};
+
+var STYLE = {
+  label:        { fontSize:'11px', color:'#555', margin:'2px 0' },
+  input:        { stretch:'horizontal', fontSize:'12px', margin:'2px 0' },
+  btnGreen:     { margin:'2px', padding:'6px 10px', color:'#0f9d58', fontWeight:'bold' },
+  btnGray:      { margin:'2px', padding:'2px 8px', color:'#70757a', fontWeight:'bold' },
+  statusOk:     { color:'#0f9d58', fontWeight:'bold', fontSize:'11px' },
+  statusErr:    { color:'#d32f2f', fontWeight:'bold', fontSize:'11px' },
+  sectionTitle: { fontSize:'12px', fontWeight:'bold', color:'#333', margin:'0 0 6px 0' },
+  card:         { margin:'2px', padding:'4px', backgroundColor:'#fff', border:'1px solid #e0e0e0', borderRadius:'4px' },
+  summaryCard:  { margin:'0 0 6px 0', padding:'6px', backgroundColor:'#fff', border:'1px solid #e0e0e0', borderRadius:'4px' },
+  checkbox:     { fontSize:'10px', margin:'1px 2px' }
+};
+
+var country = 'paraguay', coll_n = '1', currentYear = '2024';
+var selectedAssets = {}, checkboxStore = {}, mapLayers = {};
+var dropdownCountry, dropdownColl, dropdownYear, regionsBox, confirmBox, summaryBox;
+var mapWidget = ui.Map();
+
+function getPaths(cntry, colNum) {
+  var base = 'projects/mapbiomas-' + cntry + '/assets/FIRE/COLLECTION' + colNum + '/';
+  return {
+    sourcePath: base + 'CLASSIFICATION/',
+    colNoMask:  base + 'CLASSIFICATION_COLLECTIONS/collection' + colNum + '_fire_no_mask_v1/',
+    colMask:    base + 'CLASSIFICATION_COLLECTIONS/collection' + colNum + '_fire_mask_v1/'
+  };
+}
+
+function createAssetIfNotExists(id) {
+  try { ee.data.getAsset(id); } catch (e) { ee.data.createAsset({type: 'ImageCollection'}, id); }
+}
+
+function manageMapLayer(id, obj, vis, name) {
+  if (mapLayers[id]) {
+    mapLayers[id].setEeObject(obj); mapLayers[id].setVisParams(vis); mapLayers[id].setName(name);
+  } else {
+    mapLayers[id] = ui.Map.Layer(obj, vis, name); mapWidget.layers().add(mapLayers[id]);
+  }
+}
+
+function removeMapLayer(id) {
+  if (mapLayers[id]) { mapWidget.layers().remove(mapLayers[id]); delete mapLayers[id]; }
+}
+
+function clearAllClassificationLayers() {
+  Object.keys(mapLayers).forEach(function(k) { if (k.indexOf('layer_') === 0) removeMapLayer(k); });
+}
+
+function loadBackgroundMosaic(cntry, year) {
+  try {
+    var countryUpper = cntry.toUpperCase();
+    var mosaicCol = ee.ImageCollection(LANDSAT_MOSAICS_ROOT).filter(ee.Filter.or(
+      ee.Filter.eq('country', cntry), ee.Filter.eq('country', countryUpper),
+      ee.Filter.stringContains('system:index', cntry), ee.Filter.stringContains('system:index', countryUpper)
+    )).filter(ee.Filter.eq('year', parseInt(year, 10)));
+
+    var mosaicImg = mosaicCol.mosaic(), bandNames = mosaicImg.bandNames().getInfo();
+    var bandsToUse = (bandNames && bandNames.length > 0 && bandNames.indexOf('swir1') === -1)
+      ? [bandNames[0], bandNames[1], bandNames[2]] : ['swir1', 'nir', 'red'];
+
+    var mosaicLayer = ui.Map.Layer(mosaicImg, {bands: bandsToUse, min: 0, max: 40, gamma: 1.2}, 'Mosaico Landsat ' + countryUpper + ' ' + year);
+    mapLayers['landsat_mosaic'] ? mapWidget.layers().set(0, mosaicLayer) : mapWidget.layers().insert(0, mosaicLayer);
+    mapLayers['landsat_mosaic'] = mosaicLayer;
+  } catch(e) { print('ℹ️ Mosaico Landsat no encontrado en el asset:', e); }
+}
+
+function buildConfigSection() {
+  var section = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: SECTION_STYLE.config});
+  section.add(ui.Label('CONFIGURACIÓN DEL PAÍS Y COLECCIÓN', STYLE.sectionTitle));
+  
+  var pnlCountry = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: SECTION_STYLE.sub})
+    .add(ui.Label('País:', STYLE.label))
+    .add(dropdownCountry = ui.Select({
+      items: ['bolivia', 'chile', 'colombia', 'ecuador', 'guyana', 'paraguay', 'peru', 'venezuela'],
+      value: country, style: STYLE.input, onChange: function(v) { country = v; reloadAllData(); }
+    }));
+
+  var pnlColl = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: SECTION_STYLE.sub})
+    .add(ui.Label('Colección:', STYLE.label))
+    .add(dropdownColl = ui.Select({
+      items: ['1', '2'], value: coll_n, style: STYLE.input, onChange: function(v) { coll_n = v; reloadAllData(); }
+    }));
+
+  var row = ui.Panel({
+    widgets: [pnlCountry, pnlColl],
+    layout: ui.Panel.Layout.flow('horizontal'),
+    style: {stretch: 'horizontal'}
+  });
+
+  return section.add(row);
+}
+
+function buildPeriodSection() {
+  return ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: SECTION_STYLE.period})
+    .add(ui.Label('PERÍODO ANUAL', STYLE.sectionTitle))
+    .add(dropdownYear = ui.Select({
+      items: ['Cargando...'], value: null, style: STYLE.input,
+      onChange: function(yr) {
+        if (!yr || yr === 'Cargando...') return;
+        currentYear = yr; loadBackgroundMosaic(country, currentYear); loadRegionsForYear(currentYear);
+      }
+    }));
+}
+
+function buildRegionsSection() {
+  var section = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: SECTION_STYLE.regions});
+  var titleRow = ui.Panel({layout: ui.Panel.Layout.flow('horizontal'), style: {stretch: 'horizontal', margin: '0 0 4px 0'}})
+    .add(ui.Label('REGIONES Y CLASIFICACIONES DISPONIBLES', STYLE.sectionTitle))
+    .add(ui.Button({label: 'Limpiar', style: STYLE.btnGray, onClick: clearAllSelections}));
+
+  return section.add(titleRow)
+    .add(summaryBox = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: STYLE.summaryCard}))
+    .add(regionsBox = ui.Panel({layout: ui.Panel.Layout.flow('vertical')}));
+}
+
+function clearAllSelections() {
+  selectedAssets = {};
+  Object.keys(checkboxStore).forEach(function(r) {
+    Object.keys(checkboxStore[r]).forEach(function(id) { checkboxStore[r][id].setValue(false); });
+  });
+  clearAllClassificationLayers(); buildConfirmPanel();
+}
+
+function loadRegionsForYear(year) {
+  regionsBox.clear(); summaryBox.clear(); clearAllClassificationLayers();
+  selectedAssets = {}; checkboxStore = {};
+  var paths = getPaths(country, coll_n);
+  regionsBox.add(ui.Label('Cargando datos del año ' + year + '...', {fontSize: '11px', color: '#888'}));
+
+  ee.data.listAssets(paths.sourcePath, {}, function(rootList) {
+    if (!rootList || !rootList.assets) return regionsBox.clear().add(ui.Label('No se encontraron colecciones en ' + paths.sourcePath, STYLE.statusErr));
+    var availableByRegion = {}, collections = rootList.assets.filter(function(a) { return a.type === 'IMAGE_COLLECTION'; }), pending = collections.length;
+    if (pending === 0) return regionsBox.clear().add(ui.Label('Sin datos disponibles.', STYLE.statusErr));
+
+    collections.forEach(function(colAsset) {
+      var colName = colAsset.id.split('/').pop();
+      ee.data.listAssets(colAsset.id, {}, function(imgList) {
+        if (imgList && imgList.assets) {
+          imgList.assets.forEach(function(img) {
+            var parts = img.id.split('/').pop().split('_');
+            if (parts[parts.length - 1] === year) {
+              var regName = parts.length >= 2 ? parts[parts.length - 2] : 'General';
+              if (!availableByRegion[regName]) availableByRegion[regName] = [];
+              availableByRegion[regName].push({colName: colName, imgName: img.id.split('/').pop(), fullAssetId: img.id});
+            }
+          });
+        }
+        if (--pending === 0) renderRegionsLayout(availableByRegion);
+      });
+    });
+  });
+}
+
+function renderRegionsLayout(data) {
+  regionsBox.clear();
+  var regionKeys = Object.keys(data).sort();
+  if (regionKeys.length === 0) return regionsBox.add(ui.Label('No hay clasificaciones para el año ' + currentYear, STYLE.statusErr)), buildConfirmPanel();
+
+  summaryBox.add(ui.Label('Año seleccionado: ' + currentYear + ' | Regiones encontradas: ' + regionKeys.length, {fontSize: '10px', fontWeight: 'bold', color: '#1a73e8'}));
+  var leftCol = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: {stretch: 'horizontal'}});
+  var rightCol = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: {stretch: 'horizontal'}});
+  var mid = Math.ceil(regionKeys.length / 2);
+
+  regionKeys.forEach(function(regName, idx) {
+    var card = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: STYLE.card})
+      .add(ui.Label('Región: ' + regName.toUpperCase(), {fontSize: '11px', fontWeight: 'bold', color: '#d32f2f'}));
+    checkboxStore[regName] = {};
+
+    data[regName].forEach(function(item) {
+      var cb = ui.Checkbox({label: item.colName, value: false, style: STYLE.checkbox});
+      cb.onChange(function(val) {
+        if (val) {
+          selectedAssets[regName] = item.fullAssetId;
+          Object.keys(checkboxStore[regName]).forEach(function(k) { if (k !== item.fullAssetId) checkboxStore[regName][k].setValue(false); });
+          manageMapLayer('layer_' + regName, ee.Image(item.fullAssetId).select(0).selfMask(), {palette: ['#ff0000']}, regName + ' | ' + item.colName);
+          mapWidget.centerObject(ee.Image(item.fullAssetId), 7);
+        } else if (selectedAssets[regName] === item.fullAssetId) {
+          delete selectedAssets[regName]; removeMapLayer('layer_' + regName);
+        }
+        buildConfirmPanel();
+      });
+      checkboxStore[regName][item.fullAssetId] = cb; card.add(cb);
+    });
+    (idx < mid ? leftCol : rightCol).add(card);
+  });
+
+  regionsBox.add(ui.Panel({layout: ui.Panel.Layout.flow('horizontal'), style: {stretch: 'horizontal'}, widgets: [leftCol, rightCol]}));
+  buildConfirmPanel();
+}
+
+function buildConfirmSection() {
+  var section = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: SECTION_STYLE.confirm});
+  section.add(ui.Label('CONFIRMACIÓN Y EXPORTACIÓN', STYLE.sectionTitle));
+  confirmBox = ui.Panel({layout: ui.Panel.Layout.flow('vertical')});
+  section.add(confirmBox);
+  buildConfirmPanel();
+  return section;
+}
+
+function buildConfirmPanel() {
+  if (!confirmBox) return; confirmBox.clear();
+  var paths = getPaths(country, coll_n);
+  confirmBox.add(ui.Label('Destino: ' + paths.colNoMask, {fontSize: '10px', fontFamily: 'monospace', color: '#555'}));
+
+  var selectedRegs = Object.keys(selectedAssets);
+  if (selectedRegs.length === 0) {
+    confirmBox.add(ui.Label('Ninguna clasificación seleccionada.', STYLE.statusErr));
+  } else {
+    selectedRegs.sort().forEach(function(r) {
+      confirmBox.add(ui.Label('✅ ' + r.toUpperCase() + ': ' + selectedAssets[r].split('/').pop(), STYLE.statusOk));
+    });
+  }
+
+  confirmBox.add(ui.Button({
+    label: '🚀 Exportar (' + selectedRegs.length + ')', style: STYLE.btnGreen, disabled: selectedRegs.length === 0,
+    onClick: runExportProcess
+  }));
+}
+
+function runExportProcess() {
+  var paths = getPaths(country, coll_n);
+  createAssetIfNotExists(paths.colNoMask); createAssetIfNotExists(paths.colMask);
+  confirmBox.clear().add(ui.Label('Generando Tasks...', {fontSize: '11px', color: '#1a73e8'}));
+
+  Object.keys(selectedAssets).forEach(function(r) {
+    var source_asset = selectedAssets[r], new_id = source_asset.split('/').pop().replace(/_v\d+/g, '');
+    var destination_asset = paths.colNoMask + new_id, image = ee.Image(source_asset);
+
+    Export.image.toAsset({
+      image: image, description: ('EXPORT_' + new_id).substring(0, 80), assetId: destination_asset,
+      region: image.geometry(), scale: 30, maxPixels: 1e13, overwrite: true
+    });
+    print('🚀 Task registrada para:', destination_asset);
+  });
+  confirmBox.add(ui.Label('¡Tasks enviadas a la pestaña "Tasks"!', STYLE.statusOk));
+}
+
+function reloadAllData() {
+  var paths = getPaths(country, coll_n);
+  dropdownYear.items().reset(['Cargando...']); dropdownYear.setValue(null);
+  regionsBox.clear(); summaryBox.clear(); clearAllClassificationLayers();
+
+  ee.data.listAssets(paths.sourcePath, {}, function(rootList) {
+    if (!rootList || !rootList.assets) return dropdownYear.items().reset(['Sin datos']);
+    var yearsFound = {}, collections = rootList.assets.filter(function(a) { return a.type === 'IMAGE_COLLECTION'; }), pending = collections.length;
+    if (pending === 0) return dropdownYear.items().reset(['Sin datos']);
+
+    collections.forEach(function(colAsset) {
+      ee.data.listAssets(colAsset.id, {}, function(imgList) {
+        if (imgList && imgList.assets) {
+          imgList.assets.forEach(function(img) {
+            var yr = img.id.split('/').pop().split('_').pop();
+            if (/^\d{4}$/.test(yr)) yearsFound[yr] = true;
+          });
+        }
+        if (--pending === 0) {
+          var yrs = Object.keys(yearsFound).sort().reverse();
+          if (yrs.length === 0) dropdownYear.items().reset(['Sin datos']);
+          else { dropdownYear.items().reset(yrs); dropdownYear.setValue(yrs[0]); currentYear = yrs[0]; loadBackgroundMosaic(country, currentYear); loadRegionsForYear(currentYear); }
+        }
+      });
+    });
+  });
+}
+
+function buildApp() {
+  ui.root.clear();
+  var sidePanel = ui.Panel({layout: ui.Panel.Layout.flow('vertical'), style: {width: '420px', padding: '6px', backgroundColor: '#fff'}})
+    .add(ui.Label('MapBiomas Fuego | Exportación Final', {fontSize: '14px', fontWeight: 'bold', color: '#d32f2f'}))
+    .add(buildConfigSection()).add(buildPeriodSection()).add(buildRegionsSection()).add(buildConfirmSection());
+
+  mapWidget.setOptions('ROADMAP');
+  ui.root.add(ui.SplitPanel({firstPanel: sidePanel, secondPanel: mapWidget, orientation: 'horizontal', wipe: false}));
+  reloadAllData();
+}
+
+buildApp();

@@ -1,0 +1,221 @@
+/**** Start of imports. If edited, may not auto-convert in the playground. ****/
+var geometry_2 = 
+    /* color: #d63000 */
+    /* displayProperties: [
+      {
+        "type": "rectangle"
+      }
+    ] */
+    ee.Geometry.Polygon(
+        [[[-54.23600464199918, -15.835370754946123],
+          [-54.23600464199918, -16.847435806636867],
+          [-53.35709839199918, -16.847435806636867],
+          [-53.35709839199918, -15.835370754946123]]], null, false);
+/***** End of imports. If edited, may not auto-convert in the playground. *****/
+/* MAPBIOMAS FUEGO - COLECCIÓN - SUDAMÉRICA
+ Cálculo del área anual por rango de tamaño de cicatriz
+ y por región administrativa, utilizando MapBiomas Fuego.
+
+ 📅 FECHA: ABRIL DE 2026
+
+ EQUIPO:
+ Red de mapeo de cicatrices de fuego - MapBiomas Fuego
+ - Instituto de Pesquisa Ambiental da Amazônia (IPAM)
+ - Wallace Silva y Vera Laisa
+
+ -------------------------------------------------------------
+ 📌 ¿QUÉ HACE ESTE SCRIPT?
+ 1. Carga el mosaico anual de cicatrices de fuego por rango de tamaño.
+ 2. Calcula el área (km² y ha) por rango de tamaño y región administrativa.
+ 3. Asocia las categorías de tamaño de cicatriz (niveles 1 y 2).
+ 4. Exporta una tabla CSV con estadísticas anuales por rango de tamaño.
+
+ -------------------------------------------------------------
+ 🔧 ¿QUÉ DEBO MODIFICAR PARA USAR ESTE SCRIPT?
+ ✅ Definir el país y número de colección.
+ ✅ Definir el primer y último año de la serie temporal.
+ ✅ Verificar los assets de cicatrices y regiones.
+ ✅ Verificar los nombres de los campos administrativos.
+ ✅ Cambiar la carpeta o nombre de salida si es necesario.
+
+ -------------------------------------------------------------
+ ⚠️ RECOMENDACIÓN IMPORTANTE:
+ ✅ El resultado se genera como una tabla CSV que debes descargar
+ desde la pestaña "Tasks" del Editor de Earth Engine después de ejecutar "Run".
+
+***************************************************************/
+
+
+// ============================================================
+// CONFIGURACIÓN - EDITAR SEGÚN EL PAÍS
+// ============================================================
+
+var country = 'bolivia';  // bolivia, chile, colombia, ecuador, guyana, paraguay, peru, venezuela
+var col_number = '1';     // Número de la colección
+var collection = 'MapBiomas Fuego Col. ' + col_number;
+
+var yearStart = 1999;     // Primer año de la serie temporal
+var yearEnd = 2025;       // Último año de la serie temporal
+var scale = 30;
+
+var imageAsset =
+  'projects/mapbiomas-' + country + '/assets/FIRE/COLLECTION' + col_number + '/FINAL_PRODUCTS/' +
+  'mapbiomas_' + country + '_fire_collection' + col_number +  '_annual_burned_scar_size_range_v1';
+
+var regionsAsset =
+  'projects/mapbiomas-' + country + '/assets/AUXILIARY-DATA/VECTOR/bioma_depart_munic';
+
+// Campos del asset de regiones
+var regionIdField = 'id';
+var biomeField = 'bioma';
+var municipalityField = 'municipio';
+var stateField = 'departamento';
+
+// Exportación
+var driveFolder = 'mapbiomas-fuego-sudamerica';
+var description =  'csv-col' + col_number + '-annual_burned_scar_size_range-' + country;
+
+
+// ============================================================
+// DATOS Y REGIONES
+// ============================================================
+
+var mapbiomas = ee.Image(imageAsset);
+var regions = ee.FeatureCollection(regionsAsset);
+var territory = ee.Image().paint(regions, regionIdField);
+var geometry = regions.geometry().bounds();
+var pixelAreaKm2 = ee.Image.pixelArea().divide(1e6);
+var years = ee.List.sequence(yearStart, yearEnd).getInfo();
+
+Map.addLayer(territory.randomVisualizer(), {}, 'Regiones');
+
+
+// Diccionarios de atributos por ID de región
+var ids = regions.aggregate_array(regionIdField)
+  .map(function(id) { return ee.Number(id).format(); });
+
+var getDict = function(field) {
+  return ee.Dictionary.fromLists(ids, regions.aggregate_array(field));
+};
+
+var dictBiome = getDict(biomeField);
+var dictMunicipality = getDict(municipalityField);
+var dictState = getDict(stateField);
+
+
+// ============================================================
+// CLASES DE TAMAÑO DE CICATRIZ
+// ============================================================
+
+var scarSizeLevel1 = ee.Dictionary({
+  1: '< 250 ha',
+  2: '< 250 ha',
+  3: '250 - 500 ha',
+  4: '500 - 10.000 ha',
+  5: '500 - 10.000 ha',
+  6: '10.000 - 100.000 ha',
+  7: '10.000 - 100.000 ha',
+  8: '>= 100.000 ha'
+});
+
+var scarSizeLevel2 = ee.Dictionary({
+  1: '< 10 ha',
+  2: '10 - 250 ha',
+  3: '250 - 500 ha',
+  4: '500 - 5.000 ha',
+  5: '5.000 - 10.000 ha',
+  6: '10.000 - 50.000 ha',
+  7: '50.000 - 100.000 ha',
+  8: '>= 100.000 ha'
+});
+
+
+// ============================================================
+// CÁLCULO DE ÁREA
+// ============================================================
+
+var calculateArea = function(image) {
+
+  var data = pixelAreaKm2
+    .addBands(territory)
+    .addBands(image)
+    .reduceRegion({
+      reducer: ee.Reducer.sum()
+        .group(1, 'class')
+        .group(1, 'territory'),
+      geometry: geometry,
+      scale: scale,
+      maxPixels: 1e12
+    });
+
+  var features = ee.List(data.get('groups')).map(function(obj) {
+
+    obj = ee.Dictionary(obj);
+    var id = ee.Number(obj.get('territory')).format();
+
+    return ee.List(obj.get('groups')).map(function(c) {
+
+      c = ee.Dictionary(c);
+
+      var classId = c.getNumber('class');
+      var scarRangeId = classId.mod(100).int();
+      var area = ee.Number(c.get('sum'));
+
+      return ee.Feature(null, {
+        'Bioma': dictBiome.get(id),
+        'Municipio': dictMunicipality.get(id),
+        'Departamento': dictState.get(id),
+        'scar_range_id': scarRangeId,
+        'Tamaño de la cicatriz (nivel 1)': scarSizeLevel1.get(scarRangeId),
+        'Tamaño de la cicatriz (nivel 2)': scarSizeLevel2.get(scarRangeId),
+        'Área (km²)': area.multiply(10).round().divide(10),
+        'Área (ha)': area.multiply(1000).round().divide(10)
+      });
+
+    });
+
+  }).flatten();
+
+  return ee.FeatureCollection(features);
+};
+
+
+// ============================================================
+// PROCESAMIENTO
+// ============================================================
+
+var areas = ee.FeatureCollection(years.map(function(year) {
+
+  var image = mapbiomas.select('scar_area_ha_' + year);
+
+  return calculateArea(image).map(function(feature) {
+    return feature.set({
+      'Año': year,
+      'Colección': collection
+    });
+  });
+
+})).flatten();
+
+print('Resultado:', areas.limit(10));
+
+
+// ============================================================
+// EXPORTACIÓN
+// ============================================================
+
+Export.table.toDrive({
+  collection: areas,
+  description: description,
+  folder: driveFolder,
+  fileNamePrefix: description,
+  fileFormat: 'CSV',
+  selectors: [
+    'Colección', 'Año',
+    'Bioma', 'Municipio', 'Departamento',
+    'scar_range_id',
+    'Tamaño de la cicatriz (nivel 1)',
+    'Tamaño de la cicatriz (nivel 2)',
+    'Área (km²)', 'Área (ha)'
+  ]
+});

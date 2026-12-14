@@ -1,0 +1,199 @@
+/***************************************************************
+ MAPBIOMAS FUEGO - SUBPRODUCTOS DERIVADOS DE COBERTURA QUEIMADA
+
+ 📅 FECHA:  Septiembre 2026
+  v1: https://code.earthengine.google.com/fc3aea25b0962443ca51d1c646e2f140
+ EQUIPO:
+ Red de mapeo de cicatrices de fuego - MapBiomas Fuego
+ - Instituto de Pesquisa Ambiental da Amazônia (IPAM)
+ - Wallace Silva e Vera Arruda; wallace.silva@ipam.org.br, vera.arruda@ipam.org.br
+ -------------------------------------------------------------
+ 📌 ¿QUÉ HACE ESTE SCRIPT?
+ Genera y exporta 4 productos a partir de cicatrices de fuego:
+
+ 🟠 `monthlyBurnedCoverage`: codificación mes + clase LULC.
+ 🔵 `annualBurnedCoverage`: codificación binaria anual + clase LULC.
+ 🟡 `monthlyBurnedArea`: mes de ocurrencia (1 a 12), sin LULC.
+ 🟢 `annualBurnedArea`: fuego anual (0/1), sin LULC.
+
+ -------------------------------------------------------------
+ 🔧 ¿QUÉ DEBO MODIFICAR PARA USAR ESTE SCRIPT?
+ ✅ Seleccionar el país deseado (bloque de selección).
+ ✅ Verificar `assetOutput`, `bounds`, nombres de salida.
+
+***************************************************************/
+
+/***************************************************************
+ MAPBIOMAS FUEGO - SUBPRODUCTOS DERIVADOS DE COBERTURA QUEIMADA
+***************************************************************/
+
+// 🌍 País en análisis
+var country = 'paraguay'; // 'argentina', 'bolivia', 'chile', 'colombia', 'ecuador', 'guyana', 'paraguay', 'peru', 'venezuela'
+var coll_n = '2'; // collection
+
+// 🧾 Nombres de archivos de salida
+var outFileNameMonthlyCoverage = 'mapbiomas_' + country + '_fire_collection' + coll_n + '_monthly_burned_coverage_v1'; 
+var outFileNameBurnedCoverage  = 'mapbiomas_' + country + '_fire_collection' + coll_n + '_annual_burned_coverage_v1'; 
+var outFileNameMonthly         = 'mapbiomas_' + country + '_fire_collection' + coll_n + '_monthly_burned_v1'; 
+var outFileNameAnual           = 'mapbiomas_' + country + '_fire_collection' + coll_n + '_annual_burned_v1'; 
+
+var assetOutput = 'projects/mapbiomas-' + country + '/assets/FIRE/COLLECTION' + coll_n + '/FINAL_PRODUCTS/';
+var assetInput  = 'projects/mapbiomas-' + country + '/assets/FIRE/COLLECTION' + coll_n + '/CLASSIFICATION_COLLECTIONS/collection' + coll_n + '_fire_mask_v1';
+var scale = 30;
+
+// 🌱 Colecciones de LULC por país 
+var landcoverDict = {
+  argentina:ee.Image('projects/mapbiomas-public/assets/argentina/lulc/collection3/mapbiomas_argentina_collection3_coverage_v1'),
+  bolivia:  ee.Image('projects/mapbiomas-public/assets/bolivia/lulc/collection4/mapbiomas_boliva_collection4_coverage_v1'),
+  chile:    ee.Image('projects/mapbiomas-public/assets/chile/lulc/collection2/mapbiomas_chile_collection2_coverage_v2'),
+  ecuador:  ee.Image('projects/mapbiomas-public/assets/ecuador/lulc/collection3/mapbiomas_ecuador_collection3_coverage_v3'),
+  colombia: ee.Image('projects/mapbiomas-public/assets/colombia/lulc/collection3/mapbiomas_colombia_collection3_coverage_v2'),
+  paraguay: ee.Image('projects/mapbiomas-public/assets/paraguay/lulc/collection3/mapbiomas_paraguay_collection3_coverage_v1'),
+  peru:     ee.Image('projects/mapbiomas-public/assets/peru/collection4/mapbiomas_peru_collection4_coverage_v1'),
+  venezuela:ee.Image('projects/mapbiomas-public/assets/venezuela/lulc/collection3/mapbiomas_venezuela_collection3_coverage_v1') 
+  
+};
+
+// 🧭 Regiones por país
+var regions = ee.FeatureCollection('projects/mapbiomas-' + country + '/assets/FIRE/AUXILIARY_DATA/regiones_fuego_' + country + '_v1');
+var geometry = regions.geometry().convexHull(1000);
+
+// 📅 Cargar colección de cicatrices de fuego
+var fireCollection = ee.ImageCollection(assetInput);
+
+// 📆 Años de trabajo - AUTOMÁTICOS
+var startYear = ee.Number(fireCollection.aggregate_min('year')).int();
+var endYear   = ee.Number(fireCollection.aggregate_max('year')).int();
+var years     = ee.List.sequence(startYear, endYear);
+
+print('📅 Año inicial:', startYear);
+print('📅 Año final:', endYear);
+
+// Selección activa
+var landcoverRaw = landcoverDict[country];
+
+// 🔄 Construcción eficiente de bandas LULC alineadas a los años
+var lcImages = years.map(function(y) {
+  y = ee.Number(y).int();
+  var bandName = ee.String('classification_').cat(y.format('%d'));
+  var bandList = landcoverRaw.bandNames();
+  
+  // Si la banda existe la selecciona, si no, usa la última banda disponible del landcover
+  var lastBand = landcoverRaw.select([bandList.get(-1)]);
+  
+  var selectedBand = ee.Image(ee.Algorithms.If(
+    bandList.contains(bandName),
+    landcoverRaw.select([bandName]),
+    lastBand.rename(bandName)
+  ));
+  
+  return selectedBand;
+});
+
+var landcover = ee.ImageCollection.fromImages(lcImages).toBands();
+
+// Renombrar bandas limpiando el prefijo autogenerado por toBands()
+var lcNames = years.map(function(y) {
+  return ee.String('classification_').cat(ee.Number(y).int().format('%d'));
+});
+landcover = landcover.rename(lcNames);
+
+// 🔄 Construcción eficiente de monthlyBurnedArea (reemplazando .iterate())
+var monthlyBurnedAreaList = years.map(function(y) {
+  y = ee.Number(y).int();
+  var bandName = ee.String('burned_coverage_').cat(y.format('%d'));
+  
+  var image = fireCollection
+    .filter(ee.Filter.eq('year', y))
+    .mosaic()
+    .rename(bandName);
+    
+  return image;
+});
+
+var monthlyBurnedArea = ee.ImageCollection.fromImages(monthlyBurnedAreaList)
+  .toBands();
+
+// Limpiar nombres de banda post-toBands
+var burnedCoverageNames = years.map(function(y) {
+  return ee.String('burned_coverage_').cat(ee.Number(y).int().format('%d'));
+});
+monthlyBurnedArea = monthlyBurnedArea.rename(burnedCoverageNames).selfMask();
+
+// 🟠 Producto: Cobertura queimada mensual (mes + clase LULC)
+var monthlyBurnedCoverage = monthlyBurnedArea
+  .multiply(100)
+  .add(landcover)
+  .uint16();
+
+// 🔵 Producto: Cobertura queimada anual binaria (0/1 + clase LULC)
+var annualBurnedCoverage = monthlyBurnedArea
+  .gte(1)
+  .multiply(landcover)
+  .uint8();
+
+// 🟡 Producto: Área queimada mensual (solo mes 1–12)
+var monthlyBandNames = burnedCoverageNames.map(function(bn) {
+  return ee.String(bn).replace('burned_coverage_', 'burned_monthly_');
+});
+var monthlyBurnedAreaClean = monthlyBurnedArea
+  .rename(monthlyBandNames)
+  .uint8();
+
+// 🟢 Producto: Área queimada anual binaria (0 o 1)
+var annualBandNames = monthlyBandNames.map(function(bn) {
+  return ee.String(bn).replace('burned_monthly_', 'burned_area_');
+});
+var annualBurnedArea = monthlyBurnedArea
+  .gt(0)
+  .rename(annualBandNames)
+  .uint8();
+
+// 📤 Exportación de resultados
+Export.image.toAsset({
+  image: monthlyBurnedCoverage,
+  description: outFileNameMonthlyCoverage,
+  assetId: assetOutput + outFileNameMonthlyCoverage,
+  pyramidingPolicy: { '.default': 'mode' },
+  region: geometry,
+  scale: scale,
+  crs: 'EPSG:3857',
+  maxPixels: 1e13,
+  overwrite: true,
+});
+
+Export.image.toAsset({
+  image: annualBurnedCoverage,
+  description: outFileNameBurnedCoverage,
+  assetId: assetOutput + outFileNameBurnedCoverage,
+  pyramidingPolicy: { '.default': 'mode' },
+  region: geometry,
+  scale: scale,
+  crs: 'EPSG:3857',
+  maxPixels: 1e13,
+  overwrite: true,
+});
+
+Export.image.toAsset({
+  image: monthlyBurnedAreaClean,
+  description: outFileNameMonthly,
+  assetId: assetOutput + outFileNameMonthly,
+  pyramidingPolicy: { '.default': 'mode' },
+  region: geometry,
+  scale: scale,
+  crs: 'EPSG:3857',
+  maxPixels: 1e13,
+  overwrite: true,
+});
+
+Export.image.toAsset({
+  image: annualBurnedArea,
+  description: outFileNameAnual,
+  assetId: assetOutput + outFileNameAnual,
+  pyramidingPolicy: { '.default': 'mode' },
+  region: geometry,
+  scale: scale,
+  crs: 'EPSG:3857',
+  maxPixels: 1e13,
+  overwrite: true,
+});

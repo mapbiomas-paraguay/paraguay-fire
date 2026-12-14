@@ -1,0 +1,104 @@
+/***************************************************************
+ MAPBIOMAS FUEGO – SUBPRODUCTO: YEAR LAST FIRE (1985–2025)
+
+ 📅 FECHA: julio de 2026
+
+ EQUIPO:
+ Red de mapeo de cicatrices de fuego - MapBiomas Fuego
+ - Instituto de Pesquisa Ambiental da Amazônia (IPAM)
+ - Wallace Silva y Vera Arruda; wallace.silva@ipam.org.br, vera.arruda@ipam.org.br
+ -------------------------------------------------------------
+ 📌 ¿QUÉ HACE ESTE SCRIPT?
+ Calcula y exporta `year_last_fire`: para cada año Y, el valor
+ corresponde al año del último fuego ocurrido hasta Y, inclusive.
+
+ 🧠 Lógica:
+ El cálculo es iterativo y acumulativo. Si un píxel se quema en el
+ año actual, su valor se actualiza con ese año; de lo contrario,
+ conserva el año del último fuego registrado anteriormente.
+
+ 🔧 ¿QUÉ SE DEBE MODIFICAR?
+ ✅ Verificar `assetInput`.
+ ✅ Verificar `assetOutput` y `outFileName`.
+***************************************************************/
+
+/* ===========================
+ 🔧 CONFIGURACIÓN
+ =========================== */
+
+var country = 'paraguay'; // 'bolivia', 'chile', 'colombia', 'ecuador', 'guyana', 'paraguay', 'peru', 'venezuela'
+var coll_n = '2';
+
+var assetInput = 'projects/mapbiomas-'+country+'/assets/FIRE/COLLECTION'+coll_n+'/FINAL_PRODUCTS/mapbiomas_'+country+'_fire_collection'+coll_n+'_annual_burned_v1';
+var assetOutput = 'projects/mapbiomas-' + country + '/assets/FIRE/COLLECTION'+coll_n+'/FINAL_PRODUCTS/';
+var outFileName = 'mapbiomas_'+country+'_fire_collection'+coll_n+'_year_last_fire_v1';
+var scale = 30;
+
+/* ===========================
+ 📥 INSUMOS
+ =========================== */
+
+// Imagen multibanda con una banda por año: burned_area_YYYY.
+var scars = ee.Image(assetInput);
+
+/* ===========================
+ 🧠 YEAR LAST FIRE
+ =========================== */
+
+// Itera sobre las bandas y actualiza el año cuando existe fuego.
+function year_last_fire_iteration(current, previous) {
+  var bandName = ee.String(current);
+  var year_current = ee.Number.parse(bandName.slice(-4)).int();
+  var prevImg = ee.Image(previous);
+
+  var this_year = prevImg.slice(-1)
+    .where(scars.select(bandName), year_current)
+    .rename(ee.String('year_last_fire_').cat(year_current.add(1)));//por qué se desplaza el año en el nombre de la banda?
+
+  return prevImg.addBands(this_year);
+}
+
+// Ejecuta la iteración y elimina la banda semilla.
+var year_last_fire_final = ee.Image(
+  scars.bandNames().iterate(year_last_fire_iteration, ee.Image(0))
+).slice(1).selfMask().int16();
+
+print('🔴 year_last_fire (1985–2025)', year_last_fire_final);
+
+// Geometría de exportación.
+var geometry = scars.geometry();
+
+/* ===========================
+ 📤 EXPORTACIÓN
+ =========================== */
+
+Export.image.toAsset({
+  image: year_last_fire_final.uint16(),
+  description: outFileName,
+  assetId: assetOutput + outFileName,
+  pyramidingPolicy: {'.default': 'mode'},
+  region: geometry,
+  overwrite: true,
+  scale: scale,
+  maxPixels: 1e13
+});
+
+/* ===========================
+ 🧪 VISUALIZACIÓN
+ =========================== */
+
+var palette = [
+  '#010b7b','#01177c','#00227e','#002d80','#004284','#004c86',
+  '#00608a','#026b8d','#008998','#26a09e','#5db9ad','#94d2bd',
+  '#9fbd98','#aaa772','#bf7c27','#c45905','#b93c0c','#b42e0f',
+  '#ae2012','#aa2016','#a6211a','#a3211e','#9b2226','#901417',
+  '#810000','#810000','#750000'
+];
+
+// Visualiza un año específico del YLF.
+var year_vis = 2025;
+var visParams = {bands:['year_last_fire_' + year_vis], min:1985, max:2025, palette:palette};
+
+Map.addLayer(year_last_fire_final, visParams, '🔴 Year Last Fire ' + year_vis);
+Map.addLayer(scars, {min:0, max:1, palette:['000000','FF0000'], bands:'burned_area_' + year_vis}, '🔥 Fuego ' + year_vis, false);
+Map.centerObject(ee.Geometry.Point([-57.5, -23.5]), 6);

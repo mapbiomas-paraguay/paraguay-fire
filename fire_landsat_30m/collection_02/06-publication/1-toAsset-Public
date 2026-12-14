@@ -1,0 +1,106 @@
+/*
+Create folders:
+"projects/mapbiomas-public/assets/{country}/fire/collection{X}"
+*/
+
+// CONFIG
+var COLLECTION = 2;
+var COUNTRY = 'PARAGUAY'; //'ARGENTINA', 'BRAZIL', 'PERU', 'PARAGUAY', 'BOLIVIA', 'CHILE, 'COLOMBIA', 
+var VERSION = 'v1';
+var country_lc = COUNTRY.toLowerCase();
+
+// RASTERS (ACTIVE)
+function productName(suffix) {
+  return 'mapbiomas_' + country_lc + '_fire_collection' + COLLECTION + '_' + suffix + '_' + VERSION;
+}
+
+var rasters_names = [
+  productName('annual_burned'),
+  productName('annual_burned_coverage'),
+  productName('monthly_burned'),
+  productName('accumulated_burned_coverage'),
+  productName('accumulated_burned'),
+  productName('annual_burned_area_ha'),
+  productName('annual_burned_scar_size_range'),
+  productName('frequency_burned'),
+  productName('frequency_burned_coverage'),
+  productName('year_last_fire')
+];
+
+// MAPPINGS
+var data_type_map = {
+  accumulated_burned_coverage: 'accumulated',
+  accumulated_burned: 'accumulated',
+  annual_burned_area_ha: 'annual',
+  annual_burned_coverage: 'annual',
+  annual_burned: 'annual', 
+  annual_burned_scar_size_range: 'annual', 
+  frequency_burned: 'accumulated',
+  frequency_burned_coverage: 'accumulated',
+  monthly_burned: 'monthly',
+  year_last_fire: 'accumulated',
+};
+
+// fixed version
+function getVersion() {
+  return VERSION;
+}
+
+// BAND FORMAT
+var band_format_map = {
+  accumulated_burned_coverage: 'fire_accumulated_{year1}_{year2}',
+  accumulated_burned: 'fire_accumulated_{year1}_{year2}',
+  annual_burned_area_ha: 'scar_area_ha_{year}',
+  annual_burned_coverage: 'burned_coverage_{year}',
+  annual_burned: 'burned_area_{year}',
+  annual_burned_scar_size_range: 'scar_area_ha_{year}',
+  frequency_burned: 'frequency_burned_{year1}_{year2}',
+  frequency_burned_coverage: 'frequency_burned_{year}',
+  monthly_burned: 'burned_monthly_{year}',
+  year_last_fire: 'year_last_fire_{year}',
+};
+
+// helper to extract suffix from product name
+function getSuffix(name) {
+  return name
+    .replace('mapbiomas_' + country_lc + '_fire_collection' + COLLECTION + '_', '')
+    .replace('_' + VERSION, '');
+}
+
+
+// MAIN LOOP (RASTERS)
+rasters_names.forEach(function(raster_name){
+
+  var old_path = 'projects/mapbiomas-' + country_lc + '/assets/FIRE/COLLECTION' + COLLECTION + '/FINAL_PRODUCTS/';
+  var new_path = 'projects/mapbiomas-public/assets/' + country_lc + '/fire/collection' + COLLECTION + '/';
+
+  var old_address = old_path + raster_name;
+  var new_name = raster_name;
+  var new_address = new_path + new_name;
+
+  print('old:', old_address);
+  print('new:', new_address);
+
+  // 1. copy / overwrite if destination already exists
+  ee.data.copyAsset(old_address, new_address, true);
+
+  // 2. make public
+  ee.data.setAssetAcl(new_address, {
+    "all_users_can_read": true
+  });
+
+  // 3. PROPERTIES
+
+  var suffix = getSuffix(new_name);
+
+  var data_type = data_type_map[suffix] || 'unknown';
+  var version = getVersion();
+  var band_format = band_format_map[suffix] || 'undefined';
+
+  // ee.data.setAssetProperties(new_address, {
+  //   data_type: data_type,
+  //   band_format: band_format,
+  //   version: version,
+  // });
+
+});
