@@ -1,0 +1,307 @@
+/**** Start of imports. If edited, may not auto-convert in the playground. ****/
+var region = 
+    /* color: #d63000 */
+    /* shown: false */
+    ee.Geometry.Polygon(
+        [[[-74.54343726505891, 6.276358376106893],
+          [-74.54343726505891, -34.4120391807966],
+          [-30.68601539005891, -34.4120391807966],
+          [-30.68601539005891, 6.276358376106893]]]);
+/***** End of imports. If edited, may not auto-convert in the playground. *****/
+/***************************************************************
+ MAPBIOMAS FUEGO - FRECUENCIA Y ACUMULADO DE ÁREAS QUEMADAS
+
+ 📅 FECHA: 06 de mayo de 2025
+
+ EQUIPO:
+ Red de mapeo de cicatrices de fuego - MapBiomas Fuego
+ - Instituto de Pesquisa Ambiental da Amazônia (IPAM)
+ - Wallace Silva e Vera Arruda; wallace.silva@ipam.org.br, vera.arruda@ipam.org.br
+
+ -------------------------------------------------------------
+ 📌 ¿QUÉ HACE ESTE SCRIPT?
+ Genera y exporta dos productos acumulados de fuego:
+
+ 🔴 `fireFrequency`: frecuencia de quemas (0–N), sin LULC.
+ 🔵 `fireFrequencyCoverage`: frecuencia con codificación LULC.
+
+ También genera:
+ 🟡 `fireAccumulated`: binario 0/1 indicando quemas acumuladas.
+ 🟢 `fireAccumulatedCoverage`: clases LULC de las áreas quemadas acumuladas.
+
+ -------------------------------------------------------------
+ 🔧 ¿QUÉ DEBO MODIFICAR PARA USAR ESTE SCRIPT?
+ ✅ Cambiar la variable `country` si deseas otro país.
+ ✅ Verificar rutas y nombres de salida.
+
+***************************************************************/
+
+// 🌍 País en análisis
+var country = 'paraguay'; // 'argentina', 'bolivia', 'chile', 'colombia', 'ecuador', 'guyana', 'paraguay', 'peru', 'venezuela'
+var coll_n = '2'; // '1', '2', '3'
+// 🧾 Nombres de archivos de salida
+var outFileNameFrequency = 'mapbiomas_'+ country +'_fire_collection' + coll_n + '_frequency_burned_v1'; 
+var outFileNameFrequencyCoverage = 'mapbiomas_'+ country +'_fire_collection' + coll_n + '_frequency_burned_coverage_v1'; 
+var outFileNameAccumulated = 'mapbiomas_'+ country +'_fire_collection' + coll_n + '_accumulated_burned_v1'; 
+var outFileNameAccumulatedCoverage = 'mapbiomas_'+ country +'_fire_collection' + coll_n + '_accumulated_burned_coverage_v1'; 
+
+var assetOutput = 'projects/mapbiomas-' + country + '/assets/FIRE/COLLECTION'+coll_n+'/FINAL_PRODUCTS/';
+
+// 🗂️ Imagen anual de quemas
+var assetFire = assetOutput + 'mapbiomas_'+ country +'_fire_collection'+coll_n+'_annual_burned_v1';
+var annualBurned = ee.Image(assetFire);
+print("annualBurned", annualBurned);
+
+// 🌱 Colecciones de LULC por país
+var landcoverDict = {
+  argentina: ee.Image('projects/mapbiomas-public/assets/argentina/lulc/collection3/mapbiomas_argentina_collection3_coverage_v1'),
+  bolivia:   ee.Image('projects/mapbiomas-public/assets/bolivia/lulc/collection4/mapbiomas_boliva_collection4_coverage_v1'),
+  chile:     ee.Image('projects/mapbiomas-public/assets/chile/lulc/collection2/mapbiomas_chile_collection2_coverage_v2'),
+  ecuador:   ee.Image('projects/mapbiomas-public/assets/ecuador/lulc/collection3/mapbiomas_ecuador_collection3_coverage_v3'),
+  colombia:  ee.Image('projects/mapbiomas-public/assets/colombia/lulc/collection3/mapbiomas_colombia_collection3_coverage_v2'),
+  paraguay:  ee.Image('projects/mapbiomas-public/assets/paraguay/lulc/collection3/mapbiomas_paraguay_collection3_coverage_v1'),
+  peru:      ee.Image('projects/mapbiomas-public/assets/peru/collection4/mapbiomas_peru_collection4_coverage_v1'),
+  venezuela: ee.Image('projects/mapbiomas-public/assets/venezuela/lulc/collection3/mapbiomas_venezuela_collection3_coverage_v1') 
+};
+
+var landcoverRaw = landcoverDict[country];
+print('lulc', landcoverRaw);
+var geometry = landcoverRaw.geometry();
+
+// 🧮 Generación de productos acumulados 
+annualBurned.bandNames().evaluate(function (bandnames) {
+  
+  // Extrae y ordena numéricamente todos los años disponibles en el raster de fuego
+  var yearList = bandnames.map(function(bn) {
+    return parseInt(bn.slice(-4), 10);
+  }).sort(function(a, b){ return a - b; });
+
+  var year_initial_band = yearList[0].toString();
+  var year_final_band   = yearList[yearList.length - 1].toString();
+
+  print('📅 Año inicial detectado:', year_initial_band);
+  print('📅 Año final detectado:', year_final_band);
+
+  // 🔄 Construcción de bandas LULC ajustadas al rango de años del fuego
+  var bandListLulc = landcoverRaw.bandNames();
+  var lastBandLulcIndex = bandListLulc.length().subtract(1);
+  var lastBandLulc = landcoverRaw.select([bandListLulc.get(lastBandLulcIndex)]);
+
+  var lcImages = ee.List(yearList).map(function(y) {
+    y = ee.Number(y).int();
+    var bandName = ee.String('classification_').cat(y.format('%d'));
+    
+    // Si la banda del año no existe en LULC, toma la última banda disponible como reemplazo
+    var selectedBand = ee.Image(ee.Algorithms.If(
+      bandListLulc.contains(bandName),
+      landcoverRaw.select([bandName]),
+      lastBandLulc.rename(bandName)
+    ));
+    return selectedBand;
+  });
+
+  var lulc = ee.ImageCollection.fromImages(lcImages).toBands();
+  var lcNames = ee.List(yearList).map(function(y) {
+    return ee.String('classification_').cat(ee.Number(y).int().format('%d'));
+  });
+  lulc = lulc.rename(lcNames);
+
+  // -------- FORWARD: desde year_initial_band → year_final_band --------
+  var hitFirst  = annualBurned.select('burned_area_' + year_initial_band).gt(0);
+  var countPrev = hitFirst.unmask(0); 
+  var freqPrev  = countPrev 
+    .rename('fire_frequency_' + year_initial_band + '_' + year_initial_band)
+    .selfMask();
+
+  var freqCovPrev = freqPrev.multiply(100)
+    .add(lulc.select('classification_' + year_initial_band))
+    .int16()
+    .rename('fire_frequency_' + year_initial_band + '_' + year_initial_band);
+
+  bandnames.slice(1).forEach(function (bandname) {
+    var year = bandname.slice(-4);
+    var hit  = annualBurned.select(bandname).gt(0);
+
+    countPrev = countPrev.add(hit.unmask(0));
+
+    var freq = countPrev 
+      .rename('fire_frequency_' + year_initial_band + '_' + year).selfMask();
+
+    var freqCoverage = freq.multiply(100)
+      .add(lulc.select('classification_' + year))
+      .int16();
+
+    freqPrev    = freqPrev.addBands(freq);
+    freqCovPrev = freqCovPrev.addBands(freqCoverage);
+  });
+
+  // -------- BACKWARD: desde year_final_band ← year_initial_band --------
+  var hitLast   = annualBurned.select('burned_area_' + year_final_band).gt(0);
+  var countPost = hitLast.unmask(0);
+  var freqPost  = countPost 
+    .rename('fire_frequency_' + year_final_band + '_' + year_final_band)
+    .selfMask();
+
+  var freqCovPost = freqPost.multiply(100)
+    .add(lulc.select('classification_' + year_final_band))
+    .int16()
+    .rename('fire_frequency_' + year_final_band + '_' + year_final_band);
+
+  bandnames.slice(0, -1).reverse().forEach(function (bandname) {
+    var year = bandname.slice(-4);
+    var hit  = annualBurned.select(bandname).gt(0);
+
+    countPost = countPost.add(hit.unmask(0));
+
+    var freq = countPost 
+      .rename('fire_frequency_' + year + '_' + year_final_band)
+      .selfMask();
+
+    var freqCoverage = freq.multiply(100)
+      .add(lulc.select('classification_' + year))
+      .int16();
+
+    freqPost    = freqPost.addBands(freq);
+    freqCovPost = freqCovPost.addBands(freqCoverage);
+  });
+
+  // 🔴 Frecuencia sin y con uso del suelo
+  var fireFrequency = freqPrev.addBands(freqPost.slice(0,-1)).select('fire_fre.*');
+  fireFrequency = fireFrequency.select(fireFrequency.bandNames().sort());
+
+  var fireFrequencyCoverage = freqCovPrev.addBands(freqCovPost.slice(0,-1)).select('fire_fre.*');
+  fireFrequencyCoverage = fireFrequencyCoverage.select(fireFrequencyCoverage.bandNames().sort());
+
+  // 🟡 Acumulado binario (0/1 indicando presencia de fuego)
+  var fireAccumulated = fireFrequency.gte(1).rename(
+    fireFrequency.bandNames().map(function (bn) {
+      return ee.String(bn).replace('fire_frequency_', 'fire_accumulated_');
+    })
+  );
+
+  // 🟢 Acumulado con uso del suelo
+  var fireAccumulatedCoverage = fireFrequencyCoverage
+    .mod(100)
+    .int()
+    .rename(fireAccumulated.bandNames());
+
+  // ✅ MÁSCARA FINAL: enmascara únicamente píxeles que nunca quemaron en todo el período
+  var everBurned = annualBurned.unmask(0).gt(0).reduce(ee.Reducer.sum()).gt(0);
+
+  fireFrequency           = fireFrequency.selfMask();
+  fireFrequencyCoverage   = fireFrequencyCoverage.selfMask();
+  fireAccumulated         = fireAccumulated.selfMask();
+  fireAccumulatedCoverage = fireAccumulatedCoverage.selfMask();
+
+  // 📤 Impresión de verificación
+  print('🔴 fireFrequency', fireFrequency);
+  print('🔵 fireFrequencyCoverage', fireFrequencyCoverage);
+  print('🟡 fireAccumulated', fireAccumulated);
+  print('🟢 fireAccumulatedCoverage', fireAccumulatedCoverage);
+  
+  // 📤 Exportación de resultados
+  Export.image.toAsset({
+    image: fireFrequency,
+    description: outFileNameFrequency,
+    assetId: assetOutput + outFileNameFrequency,
+    pyramidingPolicy: { '.default': 'mode' },
+    region: geometry,
+    scale: 30,
+    maxPixels: 1e13,
+    overwrite: true,
+  });
+
+  Export.image.toAsset({
+    image: fireFrequencyCoverage,
+    description: outFileNameFrequencyCoverage,
+    assetId: assetOutput + outFileNameFrequencyCoverage,
+    pyramidingPolicy: { '.default': 'mode' },
+    region: geometry,
+    scale: 30,
+    maxPixels: 1e13,
+    overwrite: true,
+  });
+
+  Export.image.toAsset({
+    image: fireAccumulated,
+    description: outFileNameAccumulated,
+    assetId: assetOutput + outFileNameAccumulated,
+    pyramidingPolicy: { '.default': 'mode' },
+    region: geometry,
+    scale: 30,
+    maxPixels: 1e13,
+    overwrite: true,
+  });
+
+  Export.image.toAsset({
+    image: fireAccumulatedCoverage,
+    description: outFileNameAccumulatedCoverage,
+    assetId: assetOutput + outFileNameAccumulatedCoverage,
+    pyramidingPolicy: { '.default': 'mode' },
+    region: geometry,
+    scale: 30,
+    maxPixels: 1e13,
+    overwrite: true,
+  });
+
+  // 🧪 Visualización (opcional)
+  var year = 2024;
+  var fire_palettes = require('users/mapbiomasworkspace1/mapbiomas-fire:00_Tools/Palettes.js');
+  var lulc_palettes = require('users/mapbiomas/modules:Palettes.js');
+
+  Map.addLayer(
+    annualBurned,
+    {
+      bands: 'burned_area_' + year,
+      palette: ["800000"]
+    },
+    'Área quemada anual - ' + year
+  );
+
+  // 🔴 Frecuencia sin LULC
+  Map.addLayer(
+    fireFrequency,
+    {
+      bands: 'fire_frequency_' + year_initial_band + '_' + year,
+      min: 0,
+      max: 25,
+      palette: fire_palettes.get('frecuencia25')
+    },
+    '🔴 Frecuencia de fuego (sin LULC) - ' + year
+  );
+  
+  // 🔵 LULC extraído de la frecuencia + LULC
+  Map.addLayer(
+    fireFrequencyCoverage.mod(100).byte(),
+    {
+      bands: 'fire_frequency_' + year_initial_band + '_' + year,
+      min: 0,
+      max: 69,
+      palette: lulc_palettes.get('classification9')
+    },
+    '🔵 Frecuencia de fuego - clase LULC ' + year
+  );
+  
+  // 🟢 Acumulado + LULC combinado
+  Map.addLayer(
+    fireAccumulatedCoverage,
+    {
+      bands: 'fire_accumulated_' + year_initial_band + '_' + year,
+      min: 0,
+      max: 69,
+      palette: lulc_palettes.get('classification9')
+    },
+    '🟢 Fuego acumulado + clase LULC - valor combinado ' + year
+  );
+  
+  // 🟡 Solo binario del acumulado (presencia de fuego)
+  Map.addLayer(
+    fireAccumulated,
+    {
+      bands: 'fire_accumulated_' + year_initial_band + '_' + year,
+      palette: ['ffffff', 'ff0000']
+    },
+    '🟡 Fuego acumulado - presencia binaria ' + year
+  );
+
+});

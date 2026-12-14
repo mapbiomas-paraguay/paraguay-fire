@@ -1,0 +1,205 @@
+/* MAPBIOMAS FUEGO - COLECCIÓN - SUDAMÉRICA
+ Cálculo del área de cobertura quemada mensual por clase de uso del suelo
+ y por región administrativa, utilizando MapBiomas Fuego.
+
+ 📅 FECHA: ABRIL DE 2026
+
+ EQUIPO:
+ Red de mapeo de cicatrices de fuego - MapBiomas Fuego
+ - Instituto de Pesquisa Ambiental da Amazônia (IPAM)
+ - Wallace Silva y Vera Laisa
+
+ -------------------------------------------------------------
+ 📌 ¿QUÉ HACE ESTE SCRIPT?
+ 1. Carga el mosaico mensual de cobertura quemada de MapBiomas Fuego.
+ 2. Calcula el área (km² y ha) por clase de cobertura, mes y región.
+ 3. Asocia los atributos administrativos y las leyendas de uso del suelo.
+ 4. Exporta una tabla CSV con estadísticas mensuales para el período definido.
+
+ -------------------------------------------------------------
+ 🔧 ¿QUÉ DEBO MODIFICAR PARA USAR ESTE SCRIPT?
+ ✅ Definir el país y número de colección.
+ ✅ Definir el primer y último año de la serie temporal.
+ ✅ Verificar los assets de cobertura quemada y regiones.
+ ✅ Verificar los nombres de los campos administrativos y de las leyendas.
+ ✅ Cambiar la carpeta o nombre de salida si es necesario.
+
+ -------------------------------------------------------------
+ ⚠️ RECOMENDACIÓN IMPORTANTE:
+ ✅ El resultado se genera como una tabla CSV que debes descargar
+ desde la pestaña "Tasks" del Editor de Earth Engine después de ejecutar "Run".
+
+***************************************************************/
+
+
+// ============================================================
+// CONFIGURACIÓN - EDITAR SEGÚN EL PAÍS
+// ============================================================
+
+var country = 'bolivia';  // bolivia, chile, colombia, ecuador, guyana, paraguay, peru, venezuela
+var col_number = '1';     // Número de la colección
+var collection = 'MapBiomas Fuego Col. ' + col_number;
+
+var yearStart = 1999;     // Primer año de la serie temporal
+var yearEnd = 2025;       // Último año de la serie temporal
+var scale = 30;
+
+var imageAsset =
+  'projects/mapbiomas-' + country + '/assets/FIRE/COLLECTION' + col_number + '/FINAL_PRODUCTS/' +
+  'mapbiomas_' + country + '_fire_collection' + col_number +
+  '_monthly_burned_coverage_v1';
+
+var regionsAsset =
+  'projects/mapbiomas-' + country + '/assets/AUXILIARY-DATA/VECTOR/bioma_depart_munic';
+
+// Campos del asset de regiones
+var regionIdField = 'id';
+var biomeField = 'bioma';
+var municipalityField = 'municipio';
+var stateField = 'departamento';
+
+// Leyendas de uso y cobertura
+var legendLevel0 = 'lulc_' + country + '_nivel0';
+var legendLevel1 = 'lulc_' + country + '_nivel1';
+var legendLevel2 = 'lulc_' + country + '_nivel2';
+
+// Exportación
+var driveFolder = 'mapbiomas-fuego-sudamerica';
+var description =
+  'csv-col' + col_number + '-burned_cover_monthly-area-' + country;
+
+
+// ============================================================
+// DATOS Y REGIONES
+// ============================================================
+
+var mapbiomas = ee.Image(imageAsset);
+var regions = ee.FeatureCollection(regionsAsset);
+var territory = ee.Image().paint(regions, regionIdField);
+var geometry = regions.geometry().bounds();
+var pixelAreaKm2 = ee.Image.pixelArea().divide(1e6);
+var years = ee.List.sequence(yearStart, yearEnd).getInfo();
+
+Map.addLayer(territory.randomVisualizer(), {}, 'Regiones');
+
+
+// Diccionarios de atributos por ID de región
+var ids = regions.aggregate_array(regionIdField)
+  .map(function(id) { return ee.Number(id).format(); });
+
+var getDict = function(field) {
+  return ee.Dictionary.fromLists(ids, regions.aggregate_array(field));
+};
+
+var dictBiome = getDict(biomeField);
+var dictMunicipality = getDict(municipalityField);
+var dictState = getDict(stateField);
+
+
+// ============================================================
+// LEYENDAS
+// ============================================================
+
+var legends = require(
+  'users/mapbiomasworkspace1/mapbiomas-fire:00_Tools/Legends.js'
+);
+
+var monthsLegend = ee.Dictionary(legends.get('fire_months_str'));
+var level0 = ee.Dictionary(legends.get(legendLevel0));
+var level1 = ee.Dictionary(legends.get(legendLevel1));
+var level2 = ee.Dictionary(legends.get(legendLevel2));
+
+
+// ============================================================
+// CÁLCULO DE ÁREA
+// ============================================================
+
+var calculateArea = function(image) {
+
+  var data = pixelAreaKm2
+    .addBands(territory)
+    .addBands(image)
+    .reduceRegion({
+      reducer: ee.Reducer.sum()
+        .group(1, 'class')
+        .group(1, 'territory'),
+      geometry: geometry,
+      scale: scale,
+      maxPixels: 1e12
+    });
+
+  var features = ee.List(data.get('groups')).map(function(obj) {
+
+    obj = ee.Dictionary(obj);
+    var id = ee.Number(obj.get('territory')).format();
+
+    return ee.List(obj.get('groups')).map(function(c) {
+
+      c = ee.Dictionary(c);
+
+      var classId = c.getNumber('class');
+      var monthId = classId.divide(100).int();
+      var lulcId = classId.mod(100).int();
+      var area = ee.Number(c.get('sum'));
+
+      return ee.Feature(null, {
+        'Bioma': dictBiome.get(id),
+        'Municipio': dictMunicipality.get(id),
+        'Departamento': dictState.get(id),
+        'Mes': monthsLegend.get(monthId),
+        'Mes_id': monthId,
+        'Clase': lulcId,
+        'Nivel 0': level0.get(lulcId),
+        'Nivel 1': level1.get(lulcId),
+        'Nivel 2': level2.get(lulcId),
+        'Área (km²)': area.multiply(10).round().divide(10),
+        'Área (ha)': area.multiply(1000).round().divide(10)
+      });
+
+    });
+
+  }).flatten();
+
+  return ee.FeatureCollection(features);
+};
+
+
+// ============================================================
+// PROCESAMIENTO
+// ============================================================
+
+var areas = ee.FeatureCollection(years.map(function(year) {
+
+  var image = mapbiomas.select('burned_coverage_' + year);
+
+  return calculateArea(image).map(function(feature) {
+    return feature.set({
+      'Año': year,
+      'Colección': collection
+    });
+  });
+
+})).flatten();
+
+print('Resultado:', areas.limit(10));
+
+
+// ============================================================
+// EXPORTACIÓN
+// ============================================================
+
+Export.table.toDrive({
+  collection: areas,
+  description: description,
+  folder: driveFolder,
+  fileNamePrefix: description,
+  fileFormat: 'CSV',
+  selectors: [
+    'Colección', 'Año',
+    'Bioma', 'Municipio', 'Departamento',
+    'Mes', 'Mes_id',
+    'Clase', 'Nivel 0', 'Nivel 1', 'Nivel 2',
+    'Área (km²)', 'Área (ha)'
+  ]
+});
+

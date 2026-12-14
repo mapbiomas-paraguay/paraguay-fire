@@ -1,0 +1,118 @@
+/**
+ * @description
+ *    Calculate annual burned scar area (GABAM)
+ */
+
+// ======================= Parameters =======================
+var data = 'GABAM';
+var description = 'csv-annual-area-' + data;
+var driverFolder = 'mapbiomas-fuego-sudamerica';
+var scale = 30;
+
+var years = [
+     1985, 1987, 1989, 1992, 1995, 1996, 1998, 2000,
+     2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009,2010, 2011, 2012,
+     2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024
+];
+// ======================= Data =======================
+var gabamSat = ee.ImageCollection('projects/sat-io/open-datasets/GABAM'); // 1985–2021
+var gabamExt = ee.ImageCollection('projects/ee-ipam/assets/MAPBIOMAS/FIRE/GABAM/gabam_2022_2024'); // 2022–2024
+
+// Build multi-band annual stack: classification_YYYY
+var gabam = ee.Image().select();
+years.forEach(function(year) {
+
+  var fireYear = ee.Algorithms.If(
+    ee.Number(year).lte(2021),
+    gabamSat.filterDate(year + '-01-01', (year + 1) + '-01-01').mosaic().gte(1),
+    gabamExt.filter(ee.Filter.eq('year', year)).first().gte(1)
+  );
+
+  gabam = gabam.addBands(
+    ee.Image(fireYear).rename('classification_' + year)
+  );
+});
+
+// ======================= Regions =======================
+var pixelArea = ee.Image.pixelArea().divide(1000000);
+var regionsCollection = ee.FeatureCollection('projects/mapbiomas-workspace/FIRE_NETWORKING/DATABASE/sudamerica_regiones_v1');
+var territory = ee.Image().paint(regionsCollection, 'id_region');
+var geometry = regionsCollection.geometry().bounds();
+
+// ======================= Legends =======================
+var legends = require('users/mapbiomasworkspace1/mapbiomas-fire:00_Tools/Legends.js');
+var fireRegions = ee.Dictionary(legends.get('fire_regions'));
+var fireCountries = ee.Dictionary(legends.get('fire_countries'));
+var situation = ee.Dictionary(legends.get('fire_situation'));
+
+// ======================= Functions =======================
+
+// Converts reducer output dictionary into a FeatureCollection table
+var convert2table = function (obj) {
+  obj = ee.Dictionary(obj);
+
+  var territory = obj.get('territory');
+  var classesAndAreas = ee.List(obj.get('groups'));
+
+  var tableRows = classesAndAreas.map(function (classAndArea) {
+    classAndArea = ee.Dictionary(classAndArea);
+
+    var classId = classAndArea.get('class');
+    var area_km2 = classAndArea.get('sum');
+    var area_ha = ee.Number(area_km2).multiply(100);
+
+    return ee.Feature(null)
+      .set('territory', territory)
+      .set('class_int', classId)
+      .set('Area (km²)', area_km2)
+      .set('Area (ha)', area_ha)
+      .set('Regions', fireRegions.get(territory))
+      .set('Country', fireCountries.get(territory))
+      .set('Situation', situation.get(classId));
+  });
+
+  return ee.FeatureCollection(ee.List(tableRows));
+};
+
+// Calculates burned area by region for a given year image
+var calculateArea = function (image, territory, geometry) {
+
+  var reducer = ee.Reducer.sum().group(1, 'class').group(1, 'territory');
+
+  var territoriesData = pixelArea.addBands(territory).addBands(image)
+    .reduceRegion({
+      reducer: reducer,
+      geometry: geometry,
+      scale: scale,
+      maxPixels: 1e12
+    });
+
+  var groups = ee.List(territoriesData.get('groups'));
+  var areas = groups.map(convert2table);
+
+  return ee.FeatureCollection(areas).flatten();
+};
+
+// ======================= Area Calculation =======================
+var areas = years.map(function (year) {
+
+  var image = gabam.select('classification_' + year);
+  var areasYear = calculateArea(image, territory, geometry);
+
+  return areasYear.map(function (feature) {
+    return feature.set({'Year': year, 'Data': data});
+  });
+});
+
+areas = ee.FeatureCollection(areas).flatten();
+print(areas.limit(10));
+
+// ======================= Export =======================
+Export.table.toDrive({
+  collection: areas,
+  description: description,
+  folder: driverFolder,
+  fileNamePrefix: description,
+  fileFormat: 'CSV',
+  selectors: ['Area (ha)','Area (km²)','Country','Data','Regions','Situation','Year','class_int','territory']
+});
