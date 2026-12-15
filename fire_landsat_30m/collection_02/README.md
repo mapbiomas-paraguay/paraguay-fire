@@ -52,7 +52,7 @@ The same workflow, with responsibilities and assets, is available as editable di
 
 | You need | For |
 |---|---|
-| Google Earth Engine account with read access to `users/mapbiomasworkspace1/mapbiomas-fire` | Opening and running the scripts exactly as in production (request it from the Fire focal point). |
+| Google Earth Engine account with read access to `users/mapbiomasworkspace1/mapbiomas-fire` | Opening and running the scripts exactly as in production (request it from the Fire team). |
 | Write permission on `projects/mapbiomas-paraguay` | Saving samples, classifications and sub-products. |
 | Network Google Cloud Storage bucket | Steps 1.4 (mosaics) and 2.1 (notebook input). |
 | Google Colab | Steps 2.1 (DNN classification) and 4.5 (vectorization). |
@@ -115,7 +115,7 @@ collection_02/
 ## 6. Credits
 
 - **Methodology and algorithms:** MapBiomas Fire Network, Amazon Environmental Research Institute (IPAM): Wallace Silva and Vera Arruda.
-- **Paraguay Collection 2 production:** MapBiomas Paraguay Fire team (Tekolab and Hendata). Focal point: Karim Aguilera.
+- **Paraguay Collection 2 production:** MapBiomas Paraguay Fire team. Focal point: Marcelo Pérez. Execution guide: Karim Aguilera.
 - **Repository organization and documentation:** Claudia Palacios.
 
 Full team and contacts in [`fire_landsat_30m/README.md`](../README.md).
