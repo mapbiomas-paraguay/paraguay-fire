@@ -11,12 +11,12 @@ paraguay-fire/
 ├── README.md · README-ES.md
 └── fire_landsat_30m/                 ← mapeo de áreas quemadas Landsat 30 m
     ├── README.md · README-ES.md      ← colecciones, equipo y contactos
-    ├── collection_01/                ← Colección 1 (publicada, sin cambios)
-    └── collection_02/                ← Colección 2 (1985–2025)
+    ├── collection_01/                ← Colección 1 
+    └── collection_02/                ← Colección 2
         ├── README.md · README-ES.md  ← guía de ejecución paso a paso
-        ├── SOURCES.md                ← paso → archivo → origen en GEE
+        ├── SOURCES.md                ← pasos, archivos, origen en GEE
         ├── 01-pre_classification/ … 06-publication/
-        └── docs/diagrams/            ← diagramas editables (.drawio)
+        └── docs/diagrams/            ← diagramas: flujo, assets, mapa del repo, publicación y roles
 ```
 
 Empezá por acá: **[Guía de ejecución de la Colección 2](fire_landsat_30m/collection_02/README-ES.md)**.
@@ -30,8 +30,23 @@ Empezá por acá: **[Guía de ejecución de la Colección 2](fire_landsat_30m/co
 - Sin credenciales, claves de cuentas de servicio ni datos pesados: los assets se referencian por su ruta en GEE.
 - Un release por entrega (ej. `fire-c2-v1`).
 
-## Créditos
+## Equipo
 
-Metodología: Red MapBiomas Fuego, [IPAM](https://ipam.org.br/pt/). Producción: equipo de Fuego de MapBiomas Paraguay (Tekolab y Hendata). Coordinación: Guyra Paraguay y WWF Paraguay. Equipo y contactos en [`fire_landsat_30m/README-ES.md`](fire_landsat_30m/README-ES.md).
+**Equipo de Fuego de MapBiomas Paraguay** (Tekolab y Hendata), según [paraguay.mapbiomas.org](https://paraguay.mapbiomas.org/conoce-mapbiomas/#equipes):
+
+| Nombre | Rol | Institución | Correo |
+|---|---|---|---|
+| Génesis Ruiz | Coordinadora del equipo de Fuego | Tekolab | <gruiz@hendata.info> |
+| Marcelo Pérez | Equipo de Fuego | Tekolab | <mperez@hendata.info> |
+| Karim Aguilera | Equipo de Fuego | Tekolab | <kaguilera@hendata.info> |
+| Carolina Álvarez | Equipo de Fuego | Tekolab | <calvarez@hendata.info> |
+| María Paz Benitez | Equipo de Fuego | Tekolab | <pazbenitezme@gmail.com> |
+| Luis Amarilla | Equipo de Fuego | Tekolab | <lamarilla@hendata.info> |
+
+**Coordinación de MapBiomas Paraguay:** Edder Ortiz (coordinador técnico, Guyra Paraguay, <edder.ortiz@guyra.org.py>) · Fernando Palacios (coordinador general, WWF Paraguay, <fpalacios@wwf.org.py>).
+
+## Contacto
+
+- Este repositorio (estructura, documentación, consultas): Claudia Palacios, gestión de repositorios y documentación técnica, MapBiomas Paraguay · <cpalacios01@gmail.com>
 
 Más sobre MapBiomas Paraguay: <https://paraguay.mapbiomas.org>

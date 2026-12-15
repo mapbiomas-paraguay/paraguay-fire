@@ -52,7 +52,7 @@ El mismo flujo, con responsables y assets, está en los diagramas editables de [
 
 | Necesitás | Para qué |
 |---|---|
-| Cuenta de Google Earth Engine con acceso de lectura a `users/mapbiomasworkspace1/mapbiomas-fire` | Abrir y ejecutar los scripts tal como están en producción (se pide al punto focal de Fuego). |
+| Cuenta de Google Earth Engine con acceso de lectura a `users/mapbiomasworkspace1/mapbiomas-fire` | Abrir y ejecutar los scripts tal como están en producción (se pide al equipo de Fuego). |
 | Permiso de escritura en `projects/mapbiomas-paraguay` | Guardar muestras, clasificaciones y subproductos. |
 | Bucket de Google Cloud Storage de la Red | Pasos 1.4 (mosaicos) y 2.1 (lectura del notebook). |
 | Google Colab | Pasos 2.1 (clasificación DNN) y 4.5 (vectorización). |
@@ -115,7 +115,7 @@ collection_02/
 ## 6. Créditos
 
 - **Metodología y algoritmos:** Red MapBiomas Fuego, Instituto de Pesquisa Ambiental da Amazônia (IPAM): Wallace Silva y Vera Arruda.
-- **Producción Colección 2 Paraguay:** equipo de Fuego de MapBiomas Paraguay (Tekolab y Hendata). Punto focal: Karim Aguilera.
+- **Producción Colección 2 Paraguay:** equipo de Fuego de MapBiomas Paraguay. Punto focal: Marcelo Pérez. Guía de ejecución: Karim Aguilera.
 - **Organización del repositorio y documentación:** Claudia Palacios.
 
 Equipo completo y contactos en [`fire_landsat_30m/README-ES.md`](../README-ES.md).
