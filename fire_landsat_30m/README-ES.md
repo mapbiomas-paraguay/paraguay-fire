@@ -10,12 +10,16 @@ Mapeo de áreas quemadas de Paraguay con imágenes Landsat (30 m), producido den
 
 | Nombre | Rol | Institución | Correo |
 |---|---|---|---|
-| Génesis Ruiz | Coordinadora del equipo de Fuego | Tekolab | <gruiz@hendata.info> |
-| Marcelo Pérez | Equipo de Fuego | Tekolab | <mperez@hendata.info> |
-| Karim Aguilera | Equipo de Fuego | Tekolab | <kaguilera@hendata.info> |
-| Carolina Álvarez | Equipo de Fuego | Tekolab | <calvarez@hendata.info> |
-| María Paz Benitez | Equipo de Fuego | Tekolab | <pazbenitezme@gmail.com> |
-| Luis Amarilla | Equipo de Fuego | Tekolab | <lamarilla@hendata.info> |
+| Atahualpa Ayala | Coordinador Interinstitucional | Hendata/Tekolab | <ayala@hendata.info> |
+| Génesis Ruiz | Coordinadora del equipo de Fuego | Hendata | <gruiz@hendata.info> |
+| Marcelo Pérez | Equipo de Fuego | Hendata | <mperez@hendata.info> |
+| Karim Aguilera | Equipo de Fuego | Hendata | <kaguilera@hendata.info> |
+| Carolina Álvarez | Equipo de Fuego | Hendata | <calvarez@hendata.info> |
+| María Paz Benitez | Equipo de Fuego | Tekolab | <mpbenitez@hendata.info> |
+
+
+
+
 
 **Coordinación de MapBiomas Paraguay:** Edder Ortiz (coordinador técnico, Guyra Paraguay, <edder.ortiz@guyra.org.py>) · Fernando Palacios (coordinador general, WWF Paraguay, <fpalacios@wwf.org.py>).
 
