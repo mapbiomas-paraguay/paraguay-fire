@@ -6,7 +6,7 @@ Scripts y guía de ejecución usados para producir la **Colección 2 de áreas q
 
 La clasificación usa una red neuronal profunda (DNN) entrenada por región con muestras de área quemada y no quemada sobre mosaicos Landsat de mínimo NBR. La metodología y los algoritmos compartidos son de la Red MapBiomas Fuego (IPAM, Brasil); este repositorio documenta cómo se aplicaron a Paraguay y en qué orden.
 
-> **Importante:** los scripts de esta carpeta son copias exactas de producción. No se renombraron ni se modificaron. La trazabilidad de cada archivo (paso, ruta de origen en GEE y huella SHA-256) está en [SOURCES.md](SOURCES.md).
+
 
 ---
 
@@ -115,7 +115,7 @@ collection_02/
 ## 6. Créditos
 
 - **Metodología y algoritmos:** Red MapBiomas Fuego, Instituto de Pesquisa Ambiental da Amazônia (IPAM): Wallace Silva y Vera Arruda.
-- **Producción Colección 2 Paraguay:** equipo de Fuego de MapBiomas Paraguay. Punto focal: Marcelo Pérez. Guía de ejecución: Karim Aguilera.
+- **Producción Colección 2 Paraguay:** equipo de Fuego de MapBiomas Paraguay.
 - **Organización del repositorio y documentación:** Claudia Palacios.
 
 Equipo completo y contactos en [`fire_landsat_30m/README-ES.md`](../README-ES.md).

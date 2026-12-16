@@ -36,12 +36,12 @@ Start here: **[Collection 2 execution guide](fire_landsat_30m/collection_02/READ
 
 | Name | Role | Institution | Email |
 |---|---|---|---|
-| Génesis Ruiz | Fire team coordinator | Tekolab | <gruiz@hendata.info> |
-| Marcelo Pérez | Fire team | Tekolab | <mperez@hendata.info> |
-| Karim Aguilera | Fire team | Tekolab | <kaguilera@hendata.info> |
-| Carolina Álvarez | Fire team | Tekolab | <calvarez@hendata.info> |
-| María Paz Benitez | Fire team | Tekolab | <pazbenitezme@gmail.com> |
-| Luis Amarilla | Fire team | Tekolab | <lamarilla@hendata.info> |
+| Atahualpa Ayala | Coordinador Interinstitucional | Hendata/Tekolab | <ayala@hendata.info> |
+| Génesis Ruiz | Coordinadora del equipo de Fuego | Hendata | <gruiz@hendata.info> |
+| Marcelo Pérez | Equipo de Fuego | Hendata | <mperez@hendata.info> |
+| Karim Aguilera | Equipo de Fuego | Hendata | <kaguilera@hendata.info> |
+| Carolina Álvarez | Equipo de Fuego | Hendata | <calvarez@hendata.info> |
+| María Paz Benitez | Equipo de Fuego | Tekolab | <mpbenitez@hendata.info> |
 
 
 **MapBiomas Paraguay coordination:** Edder Ortiz (technical coordinator, Guyra Paraguay, <edder.ortiz@guyra.org.py>) · Fernando Palacios (general coordinator, WWF Paraguay, <fpalacios@wwf.org.py>).

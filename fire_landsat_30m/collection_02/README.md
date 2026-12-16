@@ -6,8 +6,6 @@ Scripts and execution guide used to produce **Collection 2 of burned areas in Pa
 
 Classification uses a Deep Neural Network (DNN) trained per region with burned and unburned samples over minimum-NBR Landsat mosaics. The methodology and shared algorithms belong to the MapBiomas Fire Network (IPAM, Brazil); this repository documents how they were applied to Paraguay and in which order.
 
-> **Important:** the scripts in this folder are exact copies of the production versions. They were neither renamed nor modified. The traceability of each file (step, GEE source path and SHA-256 fingerprint) is in [SOURCES.md](SOURCES.md).
-
 ---
 
 ## 1. Workflow
