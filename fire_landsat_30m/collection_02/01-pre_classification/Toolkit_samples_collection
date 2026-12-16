@@ -6178,13 +6178,6 @@ function start (){
 }
 
 // Você pode adicionar layers antes do start para elas aparecerem no painel de controle. Isso é possivel devido ao desenvolvimento da função .enjoyLayers()
-//Map.addLayer(ee.Image("projects/mapbiomas-paraguay/assets/FIRE/COLLECTION2/CLASSIFICATION/burned_area_paraguay_v30/burned_area_paraguay_l89_v30_region1_2023").selfMask(),{palette: ["8dfffe"]},'paraguay_r1_2023_v30');
-//Map.addLayer(ee.Image("projects/mapbiomas-paraguay/assets/FIRE/COLLECTION2/CLASSIFICATION/burned_area_paraguay_v40/burned_area_paraguay_l89_v40_region1_2023").selfMask(),{palette: ["ffc9c9"]},'paraguay_r1_2023_v40');
-//var grilla = ee.FeatureCollection('projects/ee-hendatamapbiomasfire/assets/cuadricula_30km_py');
-//Map.addLayer(grilla.style({color: '000000', fillColor: '00000000', width: 3}),{},'Grilla');
-
-var grilla = ee.FeatureCollection("projects/mapbiomas-raisg/DATOS_AUXILIARES/VECTORES/ECUADOR/grillaEcuador5km");
-Map.addLayer(grilla.style({color: '000000', fillColor: '00000000', width: 3}),{},'Grilla',false);
 // - start 
 
 start();
